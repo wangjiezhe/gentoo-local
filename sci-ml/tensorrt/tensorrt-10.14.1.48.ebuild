@@ -20,14 +20,17 @@ S="${WORKDIR}/TensorRT-${PV}"
 LICENSE="NVIDIA-TensorRT"
 SLOT="0/${BASE_VER}"
 KEYWORDS="~amd64"
+IUSE="+python"
 RESTRICT="bindist mirror test"
 
 RDEPEND="
 	=dev-util/nvidia-cuda-toolkit-12*
 	dev-libs/cudnn
-	$(python_gen_cond_dep '
-		>=dev-python/gpep517-15[${PYTHON_USEDEP}]
-	')
+	python? (
+		$(python_gen_cond_dep '
+			>=dev-python/gpep517-15[${PYTHON_USEDEP}]
+		')
+	)
 "
 BDEPEND="
 	dev-util/patchelf
@@ -43,7 +46,7 @@ python_install() {
 	distutils_wheel_install "${ED}" "${S}/python/tensorrt_lean-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
 }
 
-python_install_all() {
+src_install() {
 	into /opt/cuda
 	dobin bin/*
 
@@ -52,12 +55,12 @@ python_install_all() {
 
 	for suffix in {win_,}{sm75,sm80,sm86,sm89,sm90,sm120,ptx} sm100; do
 		dosym "libnvinfer_builder_resource_${suffix}.so.${BASE_VER}" \
-		"/opt/cuda/targets/x86_64-linux/lib/do_not_link_against_nvinfer_builder_resource_${suffix}"
+			"/opt/cuda/targets/x86_64-linux/lib/do_not_link_against_nvinfer_builder_resource_${suffix}"
 	done
 
-	patchelf --add-rpath '$ORIGIN' "${ED}/opt/cuda/targets/x86_64-linux/lib/libnvinfer.so"|| die "patchelf failed"
-}
+	patchelf --add-rpath '$ORIGIN' "${ED}/opt/cuda/targets/x86_64-linux/lib/libnvinfer.so" || die "patchelf failed"
 
-src_install() {
-	distutils-r1_src_install
+	if use python; then
+		distutils-r1_src_install
+	fi
 }

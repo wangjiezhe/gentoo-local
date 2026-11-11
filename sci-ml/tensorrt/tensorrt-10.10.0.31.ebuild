@@ -19,15 +19,17 @@ S="${WORKDIR}/TensorRT-${PV}"
 LICENSE="NVIDIA-TensorRT"
 SLOT="0/${BASE_VER}"
 KEYWORDS="~amd64"
-IUSE="data samples"
+IUSE="data samples +python"
 RESTRICT="bindist mirror test"
 
 RDEPEND="
 	=dev-util/nvidia-cuda-toolkit-12*
 	dev-libs/cudnn
-	$(python_gen_cond_dep '
-		>=dev-python/gpep517-15[${PYTHON_USEDEP}]
-	')
+	python? (
+		$(python_gen_cond_dep '
+			>=dev-python/gpep517-15[${PYTHON_USEDEP}]
+		')
+	)
 "
 BDEPEND="
 	dev-util/patchelf
@@ -54,17 +56,19 @@ src_install() {
 	dosym "libnvinfer_builder_resource_win.so.${BASE_VER}" \
 		"/opt/cuda/targets/x86_64-linux/lib/do_not_link_against_nvinfer_builder_resource_win"
 
-	patchelf --add-rpath '$ORIGIN' "${ED}/opt/cuda/targets/x86_64-linux/lib/libnvinfer.so"|| die "patchelf failed"
+	patchelf --add-rpath '$ORIGIN' "${ED}/opt/cuda/targets/x86_64-linux/lib/libnvinfer.so" || die "patchelf failed"
 
-	do_install() {
-		local PYTHON_VER="${EPYTHON/python/}"
-		local PYTHON_VER="${PYTHON_VER/./}"
-		distutils_wheel_install "${ED}" "${S}/python/tensorrt-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
-		distutils_wheel_install "${ED}" "${S}/python/tensorrt_dispatch-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
-		distutils_wheel_install "${ED}" "${S}/python/tensorrt_lean-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
-		python_optimize
-	}
-	python_foreach_impl do_install
+	if use python; then
+		do_install() {
+			local PYTHON_VER="${EPYTHON/python/}"
+			local PYTHON_VER="${PYTHON_VER/./}"
+			distutils_wheel_install "${ED}" "${S}/python/tensorrt-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
+			distutils_wheel_install "${ED}" "${S}/python/tensorrt_dispatch-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
+			distutils_wheel_install "${ED}" "${S}/python/tensorrt_lean-${PV}-cp${PYTHON_VER}-none-linux_x86_64.whl"
+			python_optimize
+		}
+		python_foreach_impl do_install
+	fi
 
 	if use data; then
 		insinto "/usr/share/${P}"
