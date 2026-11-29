@@ -201,6 +201,7 @@ PATCHES=(
 	"${FILESDIR}"/${PN}-2.13.0-unbundle_mkldnn.patch
 	"${FILESDIR}"/${P}-license.patch
 	"${FILESDIR}"/${P}-cudss.patch
+	"${FILESDIR}"/${PN}-2.14.0-cpp-httplib.patch
 )
 
 src_prepare() {
