@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake fortran-2
+inherit cmake cuda fortran-2
 FORTRAN_NEED_OPENMP=1
 
 DESCRIPTION="AMD optimized high-performance object-based library for DLA computations"
@@ -25,7 +25,7 @@ DEPEND="
 	virtual/cblas
 	aocl-blas? ( sci-libs/aocl-blas[static-libs?,openmp?,index64?] )
 	sci-libs/aocl-utils[static-libs?]
-	gpu? ( =dev-util/nvidia-cuda-toolkit-12* )
+	gpu? ( dev-util/nvidia-cuda-toolkit:= )
 "
 BDEPEND="
 	dev-util/patchelf
@@ -103,14 +103,17 @@ src_compile() {
 src_install() {
 	cmake_src_install
 
+	local cuda_ver="$(cuda_toolkit_version)"
+	local cuda_major=${cuda_ver%%.*}
+
 	use aocl-blas || patchelf --add-needed libblas.so.3 "${ED}"/usr/$(get_libdir)/libflame.so || die "patchelf failed"
-	use gpu && patchelf --add-needed libcublas.so.12  --add-needed libcudart.so.12 "${ED}"/usr/$(get_libdir)/libflame.so || die "patchelf failed"
+	use gpu && patchelf --add-needed libcublas.so.${cuda_major}  --add-needed libcudart.so.${cuda_major} "${ED}"/usr/$(get_libdir)/libflame.so || die "patchelf failed"
 
 	if use index64; then
 		index64_wrapper cmake_src_install
 
 		use aocl-blas || patchelf --add-needed libblas.so.3  "${ED}"/usr/$(get_libdir)/libflame64.so || die "patchelf failed"
 
-		use gpu && patchelf --add-needed libcublas.so.12 --add-needed libcudart.so.12 "${ED}"/usr/$(get_libdir)/libflame64.so || die "patchelf failed"
+		use gpu && patchelf --add-needed libcublas.so.${cuda_major} --add-needed libcudart.so.${cuda_major} "${ED}"/usr/$(get_libdir)/libflame64.so || die "patchelf failed"
 	fi
 }
