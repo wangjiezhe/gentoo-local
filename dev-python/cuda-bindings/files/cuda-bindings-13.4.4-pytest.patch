@@ -1,0 +1,21 @@
+diff '--color=auto' -ur cuda-python-13.4.4.orig/cuda_bindings/pyproject.toml cuda-python-13.4.4/cuda_bindings/pyproject.toml
+--- cuda-python-13.4.4.orig/cuda_bindings/pyproject.toml	2026-12-12 20:57:59.903343085 +0800
++++ cuda-python-13.4.4/cuda_bindings/pyproject.toml	2026-12-12 20:59:07.035448988 +0800
+@@ -50,7 +50,6 @@
+     # <=2.6.0.dev0 admits scientific-python nightlies (for Python 3.15)
+     "numpy>=1.21.1,<=2.6.0.dev0",
+     "pytest==9.1.0",
+-    "pytest-benchmark==5.2.3",
+     "pytest-repeat==0.9.4",
+     "pytest-randomly==4.1.0",
+     "pyglet==2.1.14",
+@@ -90,8 +89,7 @@
+ repair-wheel-command = "delvewheel repair --namespace-pkg cuda -w {dest_dir} {wheel}"
+ 
+ [tool.pytest.ini_options]
+-required_plugins = "pytest-benchmark"
+-addopts = "--benchmark-disable --showlocals --durations=20"
++addopts = "--showlocals --durations=20"
+ norecursedirs = ["tests/cython", "examples"]
+ xfail_strict = true
+ # Keep this authorship marker registry in sync across all pytest config roots.
