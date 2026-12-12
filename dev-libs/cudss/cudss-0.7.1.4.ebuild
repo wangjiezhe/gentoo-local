@@ -12,7 +12,7 @@ S="${WORKDIR}/libcudss-linux-x86_64-${PV}_cuda${CUDA_MA}-archive"
 
 LICENSE="NVIDIA-cuDSS"
 SLOT="0"
-KEYWORDS="~amd64 ~amd64-linux"
+KEYWORDS="~amd64"
 RESTRICT="mirror"
 
 RDEPEND="=dev-util/nvidia-cuda-toolkit-12*"
