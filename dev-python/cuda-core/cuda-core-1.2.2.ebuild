@@ -25,7 +25,7 @@ RDEPEND="
 	dev-python/numpy[${PYTHON_USEDEP}]
 "
 DEPEND="
-	dev-util/nvidia-cuda-toolkit:=
+	=dev-util/nvidia-cuda-toolkit-12*:=
 "
 BDEPEND="
 	${PYTHON_DEPS}
@@ -33,10 +33,6 @@ BDEPEND="
 	>=dev-python/cuda-bindings-12.9.10[${PYTHON_USEDEP}]
 	>=dev-python/cuda-pathfinder-1.5.0[${PYTHON_USEDEP}]
 "
-
-# PARENT_PATCHES=(
-# 	"${FILESDIR}"/${PN}-0.5.0-test.patch
-# )
 
 python_prepare_all() {
 	[[ -n "${PARENT_PATCHES[*]}" ]] && eapply -p2 -- "${PARENT_PATCHES[@]}"
