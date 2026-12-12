@@ -25,7 +25,7 @@ DEPEND="
 	virtual/cblas
 	aocl-blas? ( sci-libs/aocl-blas[static-libs?,openmp?,index64?] )
 	sci-libs/aocl-utils[static-libs?]
-	gpu? ( dev-util/nvidia-cuda-toolkit:= )
+	gpu? ( dev-util/nvidia-cuda-toolkit )
 "
 BDEPEND="
 	dev-util/patchelf
