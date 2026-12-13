@@ -27,8 +27,6 @@ DEPEND="
 	$(python_gen_cond_dep '
 		dev-python/numpy[${PYTHON_USEDEP}]
 		dev-python/cloudpickle[${PYTHON_USEDEP}]
-		dev-python/packaging[${PYTHON_USEDEP}]
-		dev-python/importlib-metadata[${PYTHON_USEDEP}]
 		>=dev-python/pyvers-0.2.0[${PYTHON_USEDEP}]
 	')
 	$(python_gen_cond_dep 'dev-python/orjson[${PYTHON_USEDEP}]' python3_12)
@@ -38,23 +36,35 @@ BDEPEND="
 		dev-python/wheel[${PYTHON_USEDEP}]
 		dev-python/pybind11[${PYTHON_USEDEP}]
 		dev-python/setuptools-scm[${PYTHON_USEDEP}]
+		test? (
+			dev-python/packaging[${PYTHON_USEDEP}]
+			dev-python/h5py[${PYTHON_USEDEP}]
+			dev-python/pyyaml[${PYTHON_USEDEP}]
+		)
 	')
 "
 
-PATCHES=( "${FILESDIR}"/${PN}-0.12.2-setup.patch )
-
-EPYTEST_PLUGINS=( h5py pyyaml pytest-rerunfailures )
+EPYTEST_PLUGINS=( pytest-rerunfailures )
 EPYTEST_DESELECT=(
-	# FileNotFoundError
+	# FileNotFoundError (tensordict)
 	test/tensorclass/test_tensorclass.py::test_tensorclass_stub_methods
 	test/tensorclass/test_tensorclass.py::test_tensorclass_instance_methods
-	# RuntimeError: !is_cpu() || index_ <= 0 INTERNAL ASSERT FAILED
-	test/tensordict/test_methods.py::TestTensorDicts::test_cast_to
+	test/tensorclass/test_tensorclass.py::test_wheel_ships_type_information
+	test/tensorclass/test_typedtensordict.py::TestConstruction::test_stub_matches_runtime_class
 )
+
 distutils_enable_tests pytest
 
 python_test() {
 	cuda_add_sandbox -w
 	rm -rf tensordict || die
+
+	# RuntimeError: !is_cpu() || index_ <= 0 INTERNAL ASSERT FAILED
+	sed -i 's/"cpu:1"/"cpu:0"/g' test/tensordict/test_methods.py || die
+
+	# RuntimeError: Cannot find ptxas
+	local -x TRITON_PTXAS_PATH="${EPREFIX}/opt/cuda/bin/ptxas"
+	local -x TRITON_PTXAS_BLACKWELL_PATH="${EPREFIX}/opt/cuda/bin/ptxas"
+
 	epytest
 }
