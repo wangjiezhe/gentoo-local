@@ -31,13 +31,15 @@ BDEPEND="
 	dev-python/pathspec[${PYTHON_USEDEP}]
 	dev-python/pluggy[${PYTHON_USEDEP}]
 	dev-python/trove-classifiers[${PYTHON_USEDEP}]
+	test? (
+		dev-python/botocore[${PYTHON_USEDEP}]
+		dev-python/trio[${PYTHON_USEDEP}]
+	)
 "
 
 EPYTEST_PLUGINS=(
 	pytest-{asyncio,xdist}
 	inline-snapshot
-	botocore
-	trio
 )
 
 EPYTEST_IGNORE=(
@@ -47,6 +49,7 @@ EPYTEST_IGNORE=(
 	tests/lib/test_fine_tuning_positional_arguments.py
 	tests/lib/test_azure_websocket_redirects.py
 	tests/test_tls_hostname.py
+	tests/test_breaking_change_reexports.py	# need griffe
 )
 
 distutils_enable_tests pytest
