@@ -26,7 +26,7 @@ LICENSE="BSD"
 SLOT="0"
 KEYWORDS="~amd64"
 IUSE="cuda"
-RESTRICT="test"
+RESTRICT="test"	# Need too much VRAM
 
 RDEPEND="
 	>=sci-ml/pytorch-2.14[${PYTHON_SINGLE_USEDEP}]
@@ -53,23 +53,27 @@ BDEPEND="
 		dev-python/scikit-build[${PYTHON_USEDEP}]
 		dev-python/tabulate[${PYTHON_USEDEP}]
 		dev-python/jinja2[${PYTHON_USEDEP}]
+		test? (
+			dev-python/hypothesis[${PYTHON_USEDEP}]
+		)
 	')
 	dev-util/patchelf
 "
-	# test? (
-	# 	dev-python/hypothesis[${PYTHON_USEDEP}]
-	# )
 
 PARENT_PATCHES=(
+	"${FILESDIR}/${P}-gentoo.patch"
+	"${FILESDIR}/${P}-install.patch"
+	"${FILESDIR}/${P}-cuda-13.4.patch"
 	"${FILESDIR}/${P}-version.patch"
-	"${FILESDIR}/${PN}-1.7.0-gentoo.patch"
+	"${FILESDIR}/${P}-compat.patch"
 )
+
+QA_PRESTRIPPED=".*/site-packages/fbgemm_gpu/.*so"
 
 src_prepare() {
 	[[ ${#PARENT_PATCHES[@]} -gt 0 ]] && eapply -p2 -- "${PARENT_PATCHES[@]}"
 
 	sed -i \
-		-e "s@CMAKE_PREFIX_PATH={torch_root}@CMAKE_PREFIX_PATH=${EPREFIX}/usr@" \
 		-e "s@-L{nccl_root}/lib@-L{nccl_root}/$(get_libdir)@" \
 		setup.py || die
 
@@ -81,7 +85,6 @@ python_configure_all() {
 	DISTUTILS_ARGS=(
 		--package_channel release
 		--build-target default
-		-DTorch_DIR="$(python_get_sitedir)/torch/share/cmake/Torch"
 	)
 	use cuda && DISTUTILS_ARGS+=(
 		--build-variant cuda
@@ -90,16 +93,24 @@ python_configure_all() {
 }
 
 python_install() {
-	distutils-r1_src_install
+	distutils-r1_python_install
 
-	patchelf --add-rpath "$(python_get_sitedir)/torch/lib" "${D}/${python_get_sitedir}"/fbgemm_gpu/*.so
-	patchelf --add-needed libtbb.so "${D}/${python_get_sitedir}"/fbgemm_gpu/fbgemm_gpu_py.so
+	patchelf --add-rpath "$(python_get_sitedir)/torch/lib" "${D}$(python_get_sitedir)"/fbgemm_gpu/*.so || die
+	if has_version "dev-cpp/tbb"; then
+		patchelf --add-needed libtbb.so "${D}$(python_get_sitedir)"/fbgemm_gpu/fbgemm_gpu_py.so || die
+	fi
 }
 
-# distutils_enable_tests pytest
+distutils_enable_tests pytest
 
-# python_test() {
-# 	rm -rf fbgemm_gpu || die
-# 	rm -f test/ssd_split_table_batched_embeddings_test.py || die
-# 	epytest
-# }
+python_test() {
+	rm -rf fbgemm_gpu || die
+	if has_version "dev-cpp/tbb"; then
+		patchelf --add-needed libtbb.so "${BUILD_DIR}/install$(python_get_sitedir)"/fbgemm_gpu/fbgemm_gpu_py.so
+	fi
+	local EPYTEST_IGNORE=(
+		experimental
+		codegen
+	)
+	epytest -p no:xdist
+}

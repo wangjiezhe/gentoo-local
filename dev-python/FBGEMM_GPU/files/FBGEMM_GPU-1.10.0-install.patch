@@ -1,0 +1,13 @@
+diff --git a/fbgemm_gpu/setup.py b/fbgemm_gpu/setup.py
+index 8075ffe38..5da89a9b9 100644
+--- a/fbgemm_gpu/setup.py
++++ b/fbgemm_gpu/setup.py
+@@ -607,7 +607,7 @@ def main(argv: list[str]) -> None:
+             "GPU",
+             "CUDA",
+         ],
+-        packages=setuptools.find_packages(),
++        packages=setuptools.find_packages(include=["fbgemm_gpu", "fbgemm_gpu.*"]),
+         install_requires=[
+             # Only specify numpy, as specifying torch will auto-install the
+             # release version of torch, which is not what we want for the

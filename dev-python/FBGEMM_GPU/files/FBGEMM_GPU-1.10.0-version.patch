@@ -1,9 +1,9 @@
 diff --git a/fbgemm_gpu/setup.py b/fbgemm_gpu/setup.py
-index 20e330ac9..85e69f4ba 100644
+index 4af507f35..8075ffe38 100644
 --- a/fbgemm_gpu/setup.py
 +++ b/fbgemm_gpu/setup.py
-@@ -17,7 +17,6 @@ from datetime import date
- from typing import Optional
+@@ -16,7 +16,6 @@ from dataclasses import dataclass
+ from datetime import date
  
  import setuptools
 -import setuptools_git_versioning as gitversion
@@ -49,7 +49,7 @@ index 20e330ac9..85e69f4ba 100644
 -                # Remove the local version identifier, if any (e.g. 0.4.0rc0.post0+git.6a63116c.dirty => 0.4.0rc0.post0)
 -                gitversion.version_from_git().public,
 -            )
-+        pkg_version = "1.8.0"
++        pkg_version = "1.10.0"
  
          full_version_string = f"{pkg_version}{pkg_vver}"
          logging.debug(

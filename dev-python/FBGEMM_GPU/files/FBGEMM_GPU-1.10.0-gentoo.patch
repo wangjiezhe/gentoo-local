@@ -1,0 +1,14 @@
+diff --git a/fbgemm_gpu/CMakeLists.txt b/fbgemm_gpu/CMakeLists.txt
+index 269dd9bbd..70d8c5a80 100644
+--- a/fbgemm_gpu/CMakeLists.txt
++++ b/fbgemm_gpu/CMakeLists.txt
+@@ -250,8 +250,7 @@ set(fbgemm_thirdparty_include_directories
+   ${THIRDPARTY}/composable_kernel/include
+   ${THIRDPARTY}/composable_kernel/library/include
+   ${ck_generated_include_directory}
+-  ${THIRDPARTY}/json/include
+-  ${NCCL_INCLUDE_DIRS})
++  ${THIRDPARTY}/json/include)
+ 
+ 
+ ################################################################################
