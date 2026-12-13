@@ -1,0 +1,12 @@
+diff '--color=auto' -ur cuda-python-cuda-core-v1.3.1.orig/cuda_core/build_hooks.py cuda-python-cuda-core-v1.3.1/cuda_core/build_hooks.py
+--- cuda-python-cuda-core-v1.3.1.orig/cuda_core/build_hooks.py	2026-12-12 17:36:17.610566985 +0800
++++ cuda-python-cuda-core-v1.3.1/cuda_core/build_hooks.py	2026-12-12 20:17:53.907843886 +0800
+@@ -496,7 +496,7 @@
+             yield mod
+ 
+     # The pinned CCCL must precede the toolkit's bundled headers.
+-    all_include_dirs = [*_get_cccl_include_dirs(), os.path.join(cuda_path, "include")]
++    all_include_dirs = [os.path.join(cuda_path, "include/cccl"), os.path.join(cuda_path, "include")]
+ 
+     # Resolve the C/C++ toolchain (CUDA_PYTHON_TOOLCHAIN). The default (gnu on
+     # Linux, msvc on Windows) reproduces the previous build behavior and does
