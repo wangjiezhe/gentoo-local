@@ -53,3 +53,8 @@ src_install() {
 		ewarn "shell completions files were skipped due to cross-compliation"
 	fi
 }
+
+CARGO_SKIP_TESTS=(
+	# need .git folder
+	tests::render_preview::preview_mode_only_before_shows_content
+)
