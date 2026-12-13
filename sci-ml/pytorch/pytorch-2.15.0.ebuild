@@ -205,6 +205,10 @@ PATCHES=(
 )
 
 src_prepare() {
+	if has_version ">=sci-ml/FBGEMM-1.10.0"; then
+		eapply "${FILESDIR}"/${P}-FBGEMM-1.10.0-patch
+	fi
+
 	if use cuda && ( use flash || use memefficient ); then
 		mv "${WORKDIR}"/${FLASH_P}/* third_party/${FLASH_PN}/ || die
 	fi

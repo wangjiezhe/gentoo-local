@@ -1,0 +1,320 @@
+From 10cafd12369c8d7cb96125873b8fbced08dd0e2b Mon Sep 17 00:00:00 2001
+From: Benson Ma <bensonma415@meta.com>
+Date: Sat, 10 Oct 2026 13:13:56 +0000
+Subject: [PATCH] [FBGEMM] Fix cached BF16 embedding bags during typed half
+ migration (#199254) (#199254)
+
+Summary:
+
+Fix cached BF16 embedding-bag kernels selecting FP16 code under the pinned FBGEMM half-type aliases, while migrating ATen callers toward typed half APIs.
+
+NOTE: No linked task. Please associate a task with this diff.
+
+Pinned FBGEMM aliases `fbgemm::float16` and `fbgemm::bfloat16` to `uint16_t`. The cache now retains an explicit compile-time BF16 discriminator, uses format-specific entry types, and forwards the correct BF16 flags when generating or regenerating callbacks. This prevents cached BF16 calls from silently sharing FP16 kernels.
+
+Public `torch.embedding_bag` Static Runtime coverage exercises FP16 and BF16, weighted and unweighted calls. Runtime weights cause the production cache to regenerate its callback, covering the formerly incorrect BF16 path without exporting private ATen or FBGEMM ABI.
+
+This is the PyTorch-only portion after splitting the DCPerf caller migration into D124046846.
+
+AI assistance disclosure: This revision was prepared with Codex and requires author review before the GitHub pull request is updated.
+
+Test Plan:
+# Script
+
+```
+buck2 test fbcode//caffe2/benchmarks/static_runtime:static_runtime_cpptest -- EmbeddingBagHalfTypesWithKernelCache --timeout=900
+buck2 test fbcode//caffe2/benchmarks/static_runtime:static_runtime_cpptest -- EmbeddingBagHalfTypesWithAndWithoutWeights --timeout=900
+arc f fbcode/caffe2/benchmarks/static_runtime/BUCK fbcode/caffe2/benchmarks/static_runtime/test_static_runtime.cc xplat/caffe2/benchmarks/static_runtime/BUCK xplat/caffe2/benchmarks/static_runtime/test_static_runtime.cc
+arc lint fbcode/caffe2/benchmarks/static_runtime/BUCK fbcode/caffe2/benchmarks/static_runtime/test_static_runtime.cc xplat/caffe2/benchmarks/static_runtime/BUCK xplat/caffe2/benchmarks/static_runtime/test_static_runtime.cc
+```
+
+# Results
+
+- Direct cache regression passed: https://www.internalfb.com/intern/testinfra/testrun/30680772504478091
+- End-to-end Static Runtime regression passed: https://www.internalfb.com/intern/testinfra/testrun/17451448765875735
+- `arc f` found no pending formatting work.
+- Scoped `arc lint` passed.
+
+# Analysis of test results
+
+The direct regression exercises FP16 and BF16 cached kernels with and without per-sample weights. Matching and mismatched cached block sizes cover cache hits and callback regeneration. Its results are compared with independently constructed tensor expressions. The end-to-end test separately covers the public `torch.embedding_bag` Static Runtime path.
+
+# Other test plan info from agent
+
+The direct regression was added in response to review feedback that the public Static Runtime test alone did not prove the cache-specific fix.
+
+Reviewed By: excelle08
+
+Differential Revision: D122687797
+
+Pull Request resolved: https://github.com/pytorch/pytorch/pull/199254
+Approved by: https://github.com/malfet, https://github.com/atalman
+---
+ aten/src/ATen/native/EmbeddingBag.cpp         | 64 +++++++++++--------
+ aten/src/ATen/native/EmbeddingBag.h           | 52 ++++++++++-----
+ .../static_runtime/test_static_runtime.cc     | 24 +++++++
+ 3 files changed, 96 insertions(+), 44 deletions(-)
+
+diff --git a/aten/src/ATen/native/EmbeddingBag.cpp b/aten/src/ATen/native/EmbeddingBag.cpp
+index 03b1d2b4943..783420ec5e4 100644
+--- a/aten/src/ATen/native/EmbeddingBag.cpp
++++ b/aten/src/ATen/native/EmbeddingBag.cpp
+@@ -226,31 +226,36 @@ index_select_add(
+       offsets_data = offsets_include_last.data();
+     }
+ #if defined(USE_FBGEMM)
+-    constexpr bool isbf16 = std::is_same_v<data_t, at::Half> ? false : true;
++    constexpr bool isbf16 = !std::is_same_v<data_t, at::Half>;
++    using fbgemm_data_t = std::conditional_t<
++        std::is_same_v<data_t, at::Half>,
++        fbgemm::float16,
++        fbgemm::bfloat16>;
++    using callback_entry = _CallbackAndBlockSize<
++        /* has_weight */ false,
++        index_t,
++        fbgemm_data_t,
++        isbf16>;
+     auto kernel_16bit_index_t = fbgemm_kernel_cache
+         ? fbgemm_kernel_cache
+-              ->getCallback</* has_weight */ false, index_t, uint16_t>(ddim)
+-        : fbgemm::GenerateEmbeddingSpMDM<uint16_t, index_t, index_t, uint16_t>(
+-              /* block_size */ ddim,
+-              /* has_weight */ false,
+-              /* normalize_by_lengths */ false,
+-              /* prefetch */ 16,
+-              /* is_weight_positional */ false,
+-              /* use_offsets */ true,
+-              /* is_bf16_out */ isbf16,
+-              /* is_bf16_in */ isbf16);
++              ->getCallback<
++                  /* has_weight */ false,
++                  index_t,
++                  fbgemm_data_t,
++                  isbf16>(ddim)
++        : callback_entry::generateCallback(ddim);
+     at::parallel_for(
+         0, output_size, 1, [&](index_t start_idx, index_t end_idx) {
+           bool success = kernel_16bit_index_t(
+               /* output_size */ end_idx - start_idx,
+               /* index_size */ offsets_data[end_idx] - offsets_data[start_idx],
+               /* data_size */ src.size(0),
+-              /* input */ reinterpret_cast<const uint16_t*>(src_data),
++              /* input */ reinterpret_cast<const fbgemm_data_t*>(src_data),
+               /* indices */ select_indices_data + offsets_data[start_idx],
+               /* offsets_or_lengths */ offsets_data + start_idx,
+               /* weights */ nullptr,
+               /* output */
+-              reinterpret_cast<uint16_t*>(output_data + start_idx * ddim));
++              reinterpret_cast<fbgemm_data_t*>(output_data + start_idx * ddim));
+           if (!success) {
+             fbgemm_spmdm_report_error_(
+                 end_idx - start_idx,
+@@ -407,7 +412,7 @@ index_select_add(const Tensor &select_indices,
+ #ifdef USE_FBGEMM
+     auto kernel_fp32_index_t =
+       fbgemm_kernel_cache ?
+-      fbgemm_kernel_cache->getCallback</* has_weight */ false, index_t, float>(ddim) :
++      fbgemm_kernel_cache->getCallback</* has_weight */ false, index_t, float, false>(ddim) :
+       fbgemm::GenerateEmbeddingSpMDM<float, index_t, index_t>(
+         /* block_size */ddim,
+         /* has_weight */false,
+@@ -594,6 +599,15 @@ index_select_scale_add(
+ 
+ #if defined(USE_FBGEMM)
+     constexpr bool isbf16 = std::is_same_v<data_t, at::Half> ? false : true;
++    using fbgemm_data_t = std::conditional_t<
++        std::is_same_v<data_t, at::Half>,
++        fbgemm::float16,
++        fbgemm::bfloat16>;
++    using callback_entry = _CallbackAndBlockSize<
++        /* has_weight */ true,
++        index_t,
++        fbgemm_data_t,
++        isbf16>;
+     if constexpr (isbf16) {
+       fbgemm::Bfloat16ToFloat_simd(
+           reinterpret_cast<const fbgemm::bfloat16*>(scale_data),
+@@ -607,28 +621,24 @@ index_select_scale_add(
+     }
+     auto kernel_16bit_index_t = fbgemm_kernel_cache
+         ? fbgemm_kernel_cache
+-              ->getCallback</* has_weight */ true, index_t, uint16_t>(ddim)
+-        : fbgemm::GenerateEmbeddingSpMDM<uint16_t, index_t, index_t, uint16_t>(
+-              /* block_size */ ddim,
+-              /* has_weight */ true,
+-              /* normalize_by_lengths */ false,
+-              /* prefetch */ 16,
+-              /* is_weight_positional */ false,
+-              /* use_offsets */ true,
+-              /* is_bf16_out */ isbf16,
+-              /* is_bf16_in */ isbf16);
++              ->getCallback<
++                  /* has_weight */ true,
++                  index_t,
++                  fbgemm_data_t,
++                  isbf16>(ddim)
++        : callback_entry::generateCallback(ddim);
+     at::parallel_for(
+         0, output_size, 1, [&](index_t start_idx, index_t end_idx) {
+           bool success = kernel_16bit_index_t(
+               /* output_size */ end_idx - start_idx,
+               /* index_size */ offsets_data[end_idx] - offsets_data[start_idx],
+               /* data_size */ src.size(0),
+-              /* input */ reinterpret_cast<const uint16_t*>(src_data),
++              /* input */ reinterpret_cast<const fbgemm_data_t*>(src_data),
+               /* indices */ select_indices_data + offsets_data[start_idx],
+               /* offsets_or_lengths */ offsets_data + start_idx,
+               /* weights */ scale_data_fp32 + offsets_data[start_idx],
+               /* output */
+-              reinterpret_cast<uint16_t*>(output_data + start_idx * ddim));
++              reinterpret_cast<fbgemm_data_t*>(output_data + start_idx * ddim));
+           if (!success) {
+             fbgemm_spmdm_report_error_(
+                 end_idx - start_idx,
+@@ -781,7 +791,7 @@ index_select_scale_add(const Tensor &select_indices,
+ #ifdef USE_FBGEMM
+     auto kernel_fp32_index_t =
+       fbgemm_kernel_cache ?
+-      fbgemm_kernel_cache->getCallback</* has_weight */ true, index_t, float>(ddim) :
++      fbgemm_kernel_cache->getCallback</* has_weight */ true, index_t, float, false>(ddim) :
+       fbgemm::GenerateEmbeddingSpMDM<float, index_t, index_t>(
+         /* block_size */ddim,
+         /* has_weight */true,
+diff --git a/aten/src/ATen/native/EmbeddingBag.h b/aten/src/ATen/native/EmbeddingBag.h
+index a3444222048..1d4b923f7cf 100644
+--- a/aten/src/ATen/native/EmbeddingBag.h
++++ b/aten/src/ATen/native/EmbeddingBag.h
+@@ -5,6 +5,7 @@
+ 
+ #ifdef USE_FBGEMM
+ #include <fbgemm/FbgemmEmbedding.h>
++#include <fbgemm/Types.h>
+ #endif
+ 
+ namespace at::native {
+@@ -60,7 +61,7 @@ void make_offset2bag_out(
+ 
+ #ifdef USE_FBGEMM
+ 
+-template<bool has_weight, typename TIndex, typename TData>
++template<bool has_weight, typename TIndex, typename TData, bool is_bf16>
+ struct _CallbackAndBlockSize {
+     using TCallback = typename fbgemm::EmbeddingSpMDMKernelSignature<TData, TIndex, TIndex, TData>::Type;
+ 
+@@ -68,13 +69,27 @@ struct _CallbackAndBlockSize {
+     TCallback callback = nullptr;
+ 
+     static TCallback generateCallback(int64_t block_size) {
+-        return fbgemm::GenerateEmbeddingSpMDM<TData, TIndex, TIndex, TData>(
++        // The pinned FBGEMM API aliases both half types to uint16_t, so the
++        // format flag remains necessary until its typed API is available.
++        if constexpr (std::is_same_v<TData, uint16_t>) {
++            return fbgemm::GenerateEmbeddingSpMDM<TData, TIndex, TIndex, TData>(
++                block_size,
++                has_weight,
++                /* normalize_by_lengths */false,
++                /* prefetch */16,
++                /* is_weight_positional */false,
++                /* use_offsets */true,
++                /* is_bf16_out */is_bf16,
++                /* is_bf16_in */is_bf16);
++        } else {
++            return fbgemm::GenerateEmbeddingSpMDM<TData, TIndex, TIndex, TData>(
+                 block_size,
+                 has_weight,
+                 /* normalize_by_lengths */false,
+                 /* prefetch */16,
+                 /* is_weight_positional */false,
+                 /* use_offsets */true);
++        }
+     }
+ 
+     _CallbackAndBlockSize() = default;
+@@ -95,31 +110,34 @@ struct _EmbeddingBagKernelCacheImpl : private StorageMixins... {
+     {}
+ 
+     // this method is thread safe (call sites may call from different threads)
+-    template<bool has_weight, typename TIndex, typename TData>
+-    typename _CallbackAndBlockSize<has_weight, TIndex, TData>::TCallback
++    template<bool has_weight, typename TIndex, typename TData, bool is_bf16>
++    typename _CallbackAndBlockSize<has_weight, TIndex, TData, is_bf16>::TCallback
+     getCallback(int64_t block_size) const {
+         // if the cache doesn't store the kernel for the incoming block size
+         // (so it is different from the one stored in corresponding mixin)
+         // regenerate the kernel (not writing it into the cache so we avoid locks)
+-        if (block_size != _CallbackAndBlockSize<has_weight, TIndex, TData>::blockSize) {
+-            return _CallbackAndBlockSize<has_weight, TIndex, TData>::generateCallback(block_size);
++        if (block_size != _CallbackAndBlockSize<has_weight, TIndex, TData, is_bf16>::blockSize) {
++            return _CallbackAndBlockSize<has_weight, TIndex, TData, is_bf16>::generateCallback(block_size);
+         }
+         // else retrieve the cached kernel from the corresponding mixin
+-        return _CallbackAndBlockSize<has_weight, TIndex, TData>::callback;
++        return _CallbackAndBlockSize<has_weight, TIndex, TData, is_bf16>::callback;
+     }
+ };
+ 
+-// instantiate the cache with the list of storage mixins
+-// for each of the 8 _EmbeddingBagKernelCache* usages in the EmbeddingBag.cpp impl file
++// Instantiate the cache with the storage mixins used in EmbeddingBag.cpp.
+ using _EmbeddingBagKernelCache = _EmbeddingBagKernelCacheImpl<
+-    _CallbackAndBlockSize<true, int32_t, float>,
+-    _CallbackAndBlockSize<false, int32_t, float>,
+-    _CallbackAndBlockSize<true, int64_t, float>,
+-    _CallbackAndBlockSize<false, int64_t, float>,
+-    _CallbackAndBlockSize<true, int32_t, unsigned short>,
+-    _CallbackAndBlockSize<false, int32_t, unsigned short>,
+-    _CallbackAndBlockSize<true, int64_t, unsigned short>,
+-    _CallbackAndBlockSize<false, int64_t, unsigned short>>;
++    _CallbackAndBlockSize<true, int32_t, float, false>,
++    _CallbackAndBlockSize<false, int32_t, float, false>,
++    _CallbackAndBlockSize<true, int64_t, float, false>,
++    _CallbackAndBlockSize<false, int64_t, float, false>,
++    _CallbackAndBlockSize<true, int32_t, fbgemm::float16, false>,
++    _CallbackAndBlockSize<false, int32_t, fbgemm::float16, false>,
++    _CallbackAndBlockSize<true, int64_t, fbgemm::float16, false>,
++    _CallbackAndBlockSize<false, int64_t, fbgemm::float16, false>,
++    _CallbackAndBlockSize<true, int32_t, fbgemm::bfloat16, true>,
++    _CallbackAndBlockSize<false, int32_t, fbgemm::bfloat16, true>,
++    _CallbackAndBlockSize<true, int64_t, fbgemm::bfloat16, true>,
++    _CallbackAndBlockSize<false, int64_t, fbgemm::bfloat16, true>>;
+ #else
+ struct _EmbeddingBagKernelCache {
+     explicit _EmbeddingBagKernelCache(std::optional<int64_t> /* maybe_block_size */) {}
+diff --git a/benchmarks/static_runtime/test_static_runtime.cc b/benchmarks/static_runtime/test_static_runtime.cc
+index 0e05832049e..4272467670a 100644
+--- a/benchmarks/static_runtime/test_static_runtime.cc
++++ b/benchmarks/static_runtime/test_static_runtime.cc
+@@ -662,6 +662,30 @@ TEST(StaticRuntime, EmbeddingBagWithMixedInt32Int64Input) {
+   testStaticRuntime(embedding_bag_default, args);
+ }
+ 
++TEST(StaticRuntime, EmbeddingBagHalfTypesWithAndWithoutWeights) {
++  const std::string embedding_bag = R"JIT(
++    def forward(self, weight: Tensor, indices: Tensor, offsets: Tensor, per_sample_weights: Tensor):
++        unweighted, _, _, _ = torch.embedding_bag(weight, indices, offsets)
++        weighted, _, _, _ = torch.embedding_bag(
++            weight, indices, offsets, False, 0, False, per_sample_weights)
++        return unweighted.clone(), weighted.clone()
++  )JIT";
++
++  const auto indices = torch::tensor({0, 2, 1, 3}, at::ScalarType::Long);
++  const auto offsets = torch::tensor({0, 2}, at::ScalarType::Long);
++  const auto make_args = [&](const at::ScalarType dtype) {
++    const auto options = torch::TensorOptions().dtype(dtype);
++    const auto weight = torch::arange(1, 33, options).reshape({4, 8}) / 8;
++    const auto per_sample_weights =
++        torch::tensor({0.5, 1.5, 2.0, 0.25}, options);
++    return std::vector<IValue>{
++        weight, indices, offsets, per_sample_weights};
++  };
++
++  testStaticRuntime(embedding_bag, make_args(at::ScalarType::Half));
++  testStaticRuntime(embedding_bag, make_args(at::ScalarType::BFloat16));
++}
++
+ TEST(StaticRuntime, LayerNorm) {
+   const std::string layer_norm_with_weights = R"JIT(
+     def forward(self, input: Tensor, normalized_shape: List[int], weight: Tensor, bias: Tensor):
+-- 
+2.56.1
+
