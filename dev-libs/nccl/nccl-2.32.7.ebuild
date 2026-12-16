@@ -2,7 +2,7 @@
 # Distributed under the terms of the GNU General Public License v2
 
 EAPI=8
-inherit flag-o-matic cmake cuda
+inherit cmake cuda flag-o-matic
 
 DESCRIPTION="Optimized primitives for collective multi-GPU communication"
 HOMEPAGE="https://developer.nvidia.com/nccl/"
@@ -27,5 +27,5 @@ PATCHES=(
 src_prepare() {
 	cmake_src_prepare
 	cuda_src_prepare
-	append-cxxflags $(test-flags-CXX -ffat-lto-objects)
+	filter-lto
 }
