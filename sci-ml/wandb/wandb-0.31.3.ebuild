@@ -4,7 +4,7 @@
 EAPI=8
 
 # Check symon/Cargo.toml
-WANDB_SYMON_PV="0.8.0"
+WANDB_SYMON_PV="0.8.1"
 # Check parquet-rust-wrapper/Cargo.toml
 ARROR_RS_WRAPPER_PV="0.1.1"
 
