@@ -3,7 +3,6 @@
 
 EAPI=8
 
-CMAKE_BUILD_TYPE=Release
 inherit cmake
 
 DESCRIPTION="AMD library for optimized sparse BLAS operations"
