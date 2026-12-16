@@ -56,6 +56,7 @@ src_configure() {
 		-DENABLE_CBLAS=ON
 		-DINT_SIZE=32
 		-DBLAS_INT_SIZE=32
+		-DENABLE_AOCL_ALLOC=ON
 	)
 
 	if use openmp; then
