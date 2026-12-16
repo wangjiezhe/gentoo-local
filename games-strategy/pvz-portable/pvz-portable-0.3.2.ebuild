@@ -30,7 +30,8 @@ DEPEND="
 	media-libs/libpng
 	media-libs/libvorbis
 	media-sound/mpg123-base
-	media-libs/libsdl2
+	media-libs/libsdl3
+	media-libs/sdl3-mixer
 "
 RDEPEND="${DEPEND}"
 BDEPEND="app-arch/unzip"
@@ -44,16 +45,14 @@ src_prepare() {
 src_configure() {
 	local mycmakeargs=(
 		-DCMAKE_INSTALL_PREFIX="${EPREFIX}"/usr
-		-DPVZ_DEBUG=ON
-		-DDO_FIX_BUGS=ON
-		-DCONSOLE=OFF
+		-DPVZ_DEBUG=ON		# Enable in-game cheat keys, debug overlays, and diagnostic features.
+		-DDO_FIX_BUGS=ON	# Apply optional community fixes for original 1.2.0.1073 gameplay quirks and bugs.
+		-DCONSOLE=OFF			# Attach a stdout/stderr console window on Windows.
 	)
 	cmake_src_configure
 }
 
 src_install() {
-	cmake_src_install
-
 	insinto /usr/share/${PN}
 	doins "${WORKDIR}"/main.pak
 	doins -r "${WORKDIR}"/properties
