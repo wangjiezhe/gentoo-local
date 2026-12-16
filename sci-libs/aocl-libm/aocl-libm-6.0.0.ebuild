@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake
+inherit cmake flag-o-matic
 
 DESCRIPTION="Optimized libm replacement from AMD for x86_64 architectures"
 HOMEPAGE="https://www.amd.com/en/developer/aocl/libm.html"
@@ -38,6 +38,7 @@ src_prepare() {
 	sed -e "s:_INSTALL_DIR}/lib:_INSTALL_DIR}/$(get_libdir):" \
 			-i CMakeLists.txt src/CMakeLists.txt || die
 
+	filter-lto
 	cmake_src_prepare
 
 	cat <<- EOF > "${T}"/amdlibm.pc || die
