@@ -65,12 +65,12 @@ index 255689c..d11b5b7 100644
    #
    # Add additional dependencies,
 diff --git a/Library/Tests/CMakeLists.txt b/Library/Tests/CMakeLists.txt
-index 7cb9aad..9d8a799 100644
+index 2a29d51..ac0bedd 100644
 --- a/Library/Tests/CMakeLists.txt
 +++ b/Library/Tests/CMakeLists.txt
-@@ -166,42 +166,6 @@ endif()
- #        au::base64
- #)
+@@ -157,46 +157,6 @@ if (${EXISTS__})
+     )
+ endif()
  
 -if(au_cpuid_cpuid)
 -    au_cc_test(CpuidTest
@@ -107,6 +107,10 @@ index 7cb9aad..9d8a799 100644
 -        add_test(NAME ${__caseName}
 -            COMMAND ${__caseName} ${PROJECT_SOURCE_DIR})
 -    endforeach()
+-endif()
+-
+-if(AU_BUILD_MOCKCPUID_SHIM AND au_cpuid_cpuid)
+-    add_subdirectory(MockCpuid)
 -endif()
  ##########
  # Dynamic Loader Tests

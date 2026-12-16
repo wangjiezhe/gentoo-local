@@ -24,7 +24,7 @@ BDEPEND="
 DOCS=( Readme.md version.txt )
 
 PATCHES=(
-	"${FILESDIR}/${P}-install.patch"
+	"${FILESDIR}/${PN}-5.3.2-install.patch"
 	"${FILESDIR}/${P}-test.patch"
 )
 
