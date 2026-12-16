@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake
+inherit cmake dot-a
 
 DESCRIPTION="A uniform interface to all AOCL libraries to access CPU features"
 HOMEPAGE="https://github.com/amd/aocl-utils"
@@ -12,11 +12,12 @@ SRC_URI="https://github.com/amd/aocl-utils/archive/${PV}.tar.gz -> ${P}.tar.gz"
 LICENSE="BSD"
 SLOT="0"
 KEYWORDS="~amd64"
-IUSE="debug static-libs test"
+IUSE="static-libs test"
 RESTRICT="!test? ( test )"
 
 BDEPEND="
 	test? (
+		app-emulation/qemu[qemu_user_targets_x86_64]
 		dev-cpp/gtest
 	)
 "
@@ -32,18 +33,11 @@ src_configure() {
 	local mycmakeargs=(
 		-DCMAKE_INSTALL_LIBDIR="$(get_libdir)"
 		-DAU_BUILD_TESTS="$(usex test)"
+		-DAU_BUILD_SHARED_LIBS=ON
+		-DAU_BUILD_STATIC_LIBS=$(usex static-libs)
+		-DCLANG_TIDY:FILEPATH=""
 	)
 
-	CMAKE_BUILD_TYPE="$(usex debug DEBUG Release)"
+	use static-libs && lto-guarantee-fat
 	cmake_src_configure
-}
-
-src_install() {
-	cmake_src_install
-
-	einstalldocs
-
-	if ! use static-libs; then
-		find "${ED}/usr/$(get_libdir)" -name "*.a" -delete || die
-	fi
 }
