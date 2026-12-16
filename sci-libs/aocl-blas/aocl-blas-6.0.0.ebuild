@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake
+inherit cmake dot-a
 
 DESCRIPTION="AMD's optimized version of BLAS targeted for AMD EPYC and Ryzen CPUs"
 HOMEPAGE="https://github.com/amd/blis"
@@ -48,7 +48,6 @@ src_prepare() {
 
 src_configure() {
 	local mycmakeargs=(
-		-DCMAKE_INSTALL_PREFIX="${EPREFIX}"/usr
 		-DBUILD_SHARED_LIBS=ON
 		-DBUILD_STATIC_LIBS=$(usex static-libs)
 		-DTEST_WITH_SHARED=ON
@@ -67,16 +66,14 @@ src_configure() {
 		mycmakeargs+=( -DENABLE_THREADING=no )
 	fi
 
-	case "${ARCH}" in
-		"x86" | "amd64")
-			confname=auto ;;
-		"ppc64")
-			confname=generic ;;
-		*)
-			confname=generic ;;
-	esac
+	local confname=generic
+	if use amd64 || use x86; then
+		confname=auto
+	fi
+
 	mycmakeargs+=( -DBLIS_CONFIG_FAMILY=${confname} )
 
+	use static-libs && lto-guarantee-fat
 	cmake_src_configure
 
 	if use index64; then
