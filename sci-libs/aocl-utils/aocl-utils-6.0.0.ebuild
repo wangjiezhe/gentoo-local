@@ -41,3 +41,8 @@ src_configure() {
 	use static-libs && lto-guarantee-fat
 	cmake_src_configure
 }
+
+src_install() {
+	cmake_src_install
+	use static-libs && strip-lto-bytecode
+}
