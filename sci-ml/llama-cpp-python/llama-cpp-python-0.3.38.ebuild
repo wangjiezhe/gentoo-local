@@ -25,7 +25,7 @@ RDEPEND="
 	dev-python/numpy[${PYTHON_USEDEP}]
 	dev-python/diskcache[${PYTHON_USEDEP}]
 	dev-python/jinja2[${PYTHON_USEDEP}]
-	>=sci-ml/llama-cpp-0.6.0
+	>=sci-ml/llama-cpp-1.1.1
 "
 
 src_prepare() {
