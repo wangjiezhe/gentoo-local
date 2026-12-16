@@ -92,6 +92,7 @@ src_compile() {
 
 src_install() {
 	cmake_src_install
+	use static-libs && strip-lto-bytecode
 	use index64 && index64_wrapper cmake_src_install
 }
 
