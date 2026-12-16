@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake cuda fortran-2
+inherit cmake cuda flag-o-matic fortran-2
 FORTRAN_NEED_OPENMP=1
 
 DESCRIPTION="AMD optimized high-performance object-based library for DLA computations"
@@ -27,6 +27,7 @@ DEPEND="
 	sci-libs/aocl-utils[static-libs?]
 	gpu? ( dev-util/nvidia-cuda-toolkit )
 "
+RDEPEND="${DEPEND}"
 BDEPEND="
 	dev-util/patchelf
 "
@@ -70,6 +71,7 @@ src_prepare() {
 				-i "${S}-64"/aocl-lapack.pc.in || die
 	fi
 
+	use gpu && cuda_src_prepare
 	cmake_src_prepare
 	use index64 && index64_wrapper cmake_src_prepare
 }
@@ -82,8 +84,10 @@ src_configure() {
 		-DLF_ISA_CONFIG=$(usex cpu_flags_x86_avx512dq avx512 $(usex cpu_flags_x86_avx2 avx2 none))
 		-DENABLE_SUPER_MATRIX=$(usex supermatrix)
 		-DENABLE_GPU=$(usex gpu)
+		-DBUILD_SHARED_LIBS=$(usex static-libs OFF ON)
 		-DENABLE_AOCL_BLAS=$(usex aocl-blas)
 	)
+	filter-lto
 	cmake_src_configure
 
 	if use index64; then
@@ -101,19 +105,26 @@ src_compile() {
 }
 
 src_install() {
+	local cuda_ver cuda_major
+	if use gpu; then
+		cuda_ver="$(cuda_toolkit_version)"
+		cuda_major=${cuda_ver%%.*}
+	fi
+
+	patch_lib() {
+		local lib="${ED}/usr/$(get_libdir)/$1"
+		use aocl-blas || patchelf --add-needed libblas.so.3 "${lib}" || die
+		use gpu &&
+			patchelf --add-needed libcublas.so.${cuda_major} \
+				--add-needed libcudart.so.${cuda_major} \
+				"${lib}" || die
+	}
+
 	cmake_src_install
-
-	local cuda_ver="$(cuda_toolkit_version)"
-	local cuda_major=${cuda_ver%%.*}
-
-	use aocl-blas || patchelf --add-needed libblas.so.3 "${ED}"/usr/$(get_libdir)/libflame.so || die "patchelf failed"
-	use gpu && patchelf --add-needed libcublas.so.${cuda_major}  --add-needed libcudart.so.${cuda_major} "${ED}"/usr/$(get_libdir)/libflame.so || die "patchelf failed"
+	patch_lib libflame.so
 
 	if use index64; then
 		index64_wrapper cmake_src_install
-
-		use aocl-blas || patchelf --add-needed libblas.so.3  "${ED}"/usr/$(get_libdir)/libflame64.so || die "patchelf failed"
-
-		use gpu && patchelf --add-needed libcublas.so.${cuda_major} --add-needed libcudart.so.${cuda_major} "${ED}"/usr/$(get_libdir)/libflame64.so || die "patchelf failed"
+		patch_lib libflame64.so
 	fi
 }
